@@ -44,6 +44,17 @@ The scripts start llama-server on port 8086 (or `$PORT`) and stop it at the
 end; they use Ollama's model `gemma3:1b` and leave Ollama running. Raw logs (lm-eval
 samples, Inspect `.eval` files, server logs) go to `$OUT` and are not kept here.
 
+Run the analysis in a fresh results directory. A new run also writes
+`votes.csv` with the question ID, seed, extracted string, target and
+winning string. The most frequent string wins, including the empty
+string, with ties going to the first occurrence in seed order. The
+original 66/100 is a recorded plurality result. The original extractions
+are unavailable. The numeric counts alone give 53/100 with at least six
+correct responses. We corrected the label in `summary.txt` and recomputed
+the p-values in `quant.csv` from the saved discordant counts. The counts
+and model outputs are unchanged. Run `python3 -B test_analysis.py` here
+to verify the recoverable quantities and exercise the vote on fixtures.
+
 No script here counts the replies that stopped at the token limit (208
 with the five examples, 155 with the instruction): the samples of lm-eval
 carry neither a finish reason nor a token count. `replies.py` gives the

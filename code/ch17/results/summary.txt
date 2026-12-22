@@ -13,7 +13,8 @@ pass@2 = 0.649, pass^2 = 0.463
 pass@3 = 0.696, pass^3 = 0.416
 pass@5 = 0.746, pass^5 = 0.363
 pass@10 = 0.800, pass^10 = 0.310
-majority of 10: 66 of 100
+plurality of 10: 66 of 100
+more than half numerically correct: 53 of 100
 mean over seeds 0.556, stderr over questions 0.041
 fewshot-Q8_0 strict-match: 172/1319 = 0.130 [0.113, 0.150]
 fewshot-Q8_0 flexible-extract: 563/1319 = 0.427 [0.400, 0.454]

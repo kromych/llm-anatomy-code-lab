@@ -2,9 +2,8 @@
 # Chapter 17: Wilson intervals, run-to-run spread, pass@k (Algorithm Y)
 # and paired comparisons of quantizations.
 # usage: python3 analyze.py OUT RESULTS
-import glob, json, math, os, re, statistics, sys
+import csv, glob, json, math, os, re, statistics, sys
 from collections import Counter, defaultdict
-from inspect_ai.log import read_eval_log
 
 Z = 1.96
 
@@ -31,6 +30,7 @@ def mcnemar_p(b, c):             # exact two-sided test on discordant pairs
     return min(1.0, 2 * tail)
 
 def inspect_runs(out):
+    from inspect_ai.log import read_eval_log
     runs = {}
     for d in sorted(glob.glob(f"{out}/inspect-*")):
         files = glob.glob(f"{d}/*.eval")
@@ -47,6 +47,30 @@ def inspect_runs(out):
 def last_number(text):             # the rule of gsm.py
     found = re.findall(r"-?\d[\d,]*(?:\.\d+)?", text)
     return found[-1].replace(",", "") if found else None
+
+def plurality(answers):
+    """Empty extractions vote too. Counter breaks ties in encounter order."""
+    return Counter(answers).most_common(1)[0][0]
+
+def vote_records(seeds, stream):
+    """Retain enough evidence to repeat each vote without model logs."""
+    out = csv.writer(stream, lineterminator="\n")
+    out.writerow(["question", "seed", "extracted", "target", "winner"])
+    first = next(iter(seeds.values()))
+    if any(run.keys() != first.keys() for run in seeds.values()):
+        raise ValueError("questions differ between seeds")
+    hits = 0
+    for i, (_, _, target) in first.items():
+        answers = {}
+        for seed, run in seeds.items():
+            if run[i][2] != target:
+                raise ValueError(f"target changed for question {i}")
+            answers[seed] = last_number(run[i][1]) or ""
+        top = plurality(answers.values())
+        for seed, answer in answers.items():
+            out.writerow([i, seed, answer, target, top])
+        hits += top != "" and float(top) == float(target)
+    return hits
 
 def lmeval_samples(out, name, task, filt):
     f = glob.glob(f"{out}/lmeval-{name}/*/samples_{task}_*.jsonl")[0]
@@ -92,8 +116,9 @@ def main(out, res):
         lines.append("seed 1 twice: identical replies "
                      f"{sum(a[i][1] == b[i][1] for i in a)} of {len(a)}")
     # ------------------------------------------------ pass@k from 10 seeds
-    seeds = [runs[f"t07-seed-{s}"] for s in range(1, 11)
-             if f"t07-seed-{s}" in runs]
+    by_seed = {s: runs[f"t07-seed-{s}"] for s in range(1, 11)
+               if f"t07-seed-{s}" in runs}
+    seeds = list(by_seed.values())
     if seeds:
         n = len(seeds)
         counts = [sum(r[i][0] for r in seeds) for i in seeds[0]]
@@ -118,15 +143,11 @@ def main(out, res):
                                         for c in counts)
                     f.write(f"{k},{v:.3f},{w:.3f}\n")
                     lines.append(f"pass@{k} = {v:.3f}, pass^{k} = {w:.3f}")
-        maj = 0
-        for i in seeds[0]:
-            nums = []
-            for r in seeds:
-                found = re.findall(r"-?\d[\d,]*(?:\.\d+)?", r[i][1])
-                nums.append(found[-1].replace(",", "") if found else "")
-            top = Counter(nums).most_common(1)[0][0]
-            maj += top != "" and float(top) == float(seeds[0][i][2])
-        lines.append(f"majority of {n}: {maj} of {len(seeds[0])}")
+        with open(f"{res}/votes.csv", "w", newline="") as output:
+            hits = vote_records(by_seed, output)
+        lines.append(f"plurality of {n}: {hits} of {len(counts)}")
+        lines.append(f"more than half numerically correct: "
+                     f"{sum(c > n/2 for c in counts)} of {len(counts)}")
         means = [c / n for c in counts]
         se = statistics.stdev(means) / math.sqrt(len(means))
         lines.append(f"mean over seeds {statistics.mean(means):.3f}, "
@@ -146,12 +167,14 @@ def main(out, res):
                 lo, hi = wilson(c, n)
                 row = f"{x},{filt},{c},{n},{c/n:.3f},{lo:.3f},{hi:.3f}"
                 if base and x != "chat-Q8_0":
+                    if base.keys() != s.keys():
+                        raise ValueError("unmatched questions in paired test")
                     b = sum(base[i] == 1 and s[i] == 0 for i in s)
                     g = sum(base[i] == 0 and s[i] == 1 for i in s)
                     d = (g - b) / n
                     sd = math.sqrt((b + g) / n - d * d) / math.sqrt(n)
                     row += (f",{b},{g},{d:.3f},{d - Z*sd:.3f},"
-                            f"{d + Z*sd:.3f},{mcnemar_p(b, g):.4f}")
+                            f"{d + Z*sd:.3f},{mcnemar_p(b, g):.6g}")
                 else:
                     row += ",,,,,,"
                 f.write(row + "\n")
