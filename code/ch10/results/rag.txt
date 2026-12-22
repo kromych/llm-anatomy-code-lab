@@ -1,3 +1,6 @@
+## Historical run before the passage splitter was corrected. Overlong
+## lines lost their tails. "right" counted substring hits. For the
+## corrected splitter and current prompt see rag-13368.txt.
 ## llama-server -hf Qwen/Qwen3-Embedding-0.6B-GGUF:Q8_0 --embeddings --port 8107
 ## llama-server -hf ggml-org/Qwen3-1.7B-GGUF:Q4_K_M --port 8108   (build 12359)
 ## python3 rag.py http://127.0.0.1:8107/v1 http://127.0.0.1:8108/v1 \

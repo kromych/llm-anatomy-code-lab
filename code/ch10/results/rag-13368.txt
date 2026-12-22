@@ -1,0 +1,87 @@
+## llama-server 1.2.0 build 13368 (7b923e60a), S3-macOS.
+## Local models Qwen/Qwen3-Embedding-0.6B-GGUF at 370f27d7 and
+## ggml-org/Qwen3-1.7B-GGUF at daeb8e2d. Commands in separate terminals:
+## llama-server -m Qwen3-Embedding-0.6B-Q8_0.gguf --host 127.0.0.1 \
+##   --port 39171 -np 1 -c 8192 -b 8192 --no-ui --cors-origins localhost \
+##   --embeddings -ub 8192
+## llama-server -m Qwen3-1.7B-Q4_K_M.gguf --host 127.0.0.1 \
+##   --port 39172 -np 1 -c 8192 -b 8192 --no-ui --cors-origins localhost
+## README.md is tools/server/README.md from ggml-org/llama.cpp at 61dbf4922.
+## python3 rag.py http://127.0.0.1:39171/v1 http://127.0.0.1:39172/v1 \
+##   README.md questions.txt 1 3 10
+## Rank is the first passage containing the target string in the full
+## ranking at body limit 600. K=0 sends no passages to the chat model.
+139849 characters, 16 questions
+body limit  passages  first   top 1   top 3   top 10
+       300       840     10      10      13      16
+       600       630     10      10      15      16
+      1200       559      8       8      14      16
+      2400       533      6       6      14      16
+K=0 503 at rank 1, miss -> '429'
+K=0 --parallel at rank 2, miss -> "The option that sets the number of server slots is typically found in the server configuration settings or in the system's management interface."
+K=0 9931 at rank 1, miss -> 'The default port for a server to listen on is usually port 80 for HTTP and port 443 for HTTPS.'
+K=0 --rerank at rank 3, miss -> 'The option that enables the reranking endpoint is typically referred to as "Rerank" or "Reranking" in the context of machine learning or recommendation systems.'
+K=0 --api-key at rank 1, miss -> 'The option that sets a key for authentication is typically the one that specifies the authentication mechanism or key material.'
+K=0 --props at rank 2, miss -> 'A POST to /props may change global properties if the request includes the appropriate authorization header, such as "Authorization: Bearer <token>".'
+K=0 --slot-save-path at rank 2, miss -> 'The server parameter that names the directory where the prompt cache of a slot is saved is typically called **PromptCacheDirectory**.'
+K=0 --sleep-idle-seconds at rank 1, miss -> 'The option that makes the server sleep after a period of idleness is `PowerPlan` in the Power Options settings.'
+K=0 --chat-template-file at rank 1, miss -> 'The option that sets a custom Jinja chat template file is `templates/custom_template.jinja`.'
+K=0 3600 at rank 1, miss -> 'The default read and write timeout of the server is typically 30 seconds.'
+K=0 /metrics at rank 1, miss -> 'The endpoint that exports metrics that Prometheus can read is called the Prometheus endpoint.'
+K=0 /lora-adapters at rank 1, miss -> 'The endpoint that returns the list of all LoRA adapters is typically `/api/v1/adapters` or similar, depending on the API implementation.'
+K=0 --alias at rank 10, miss -> 'The argument is `custom_id_field` and it sets a custom value for the id field of the model.'
+K=0 /detokenize at rank 1, miss -> 'The endpoint that converts tokens to text is called the "text generation" endpoint.'
+K=0 --cors-origins at rank 2, miss -> 'The flag that limits the origins from which a page may reach the server is called **SameSite**.'
+K=0 --embedding at rank 1, miss -> 'The option that restricts the server to the embedding use case is typically the "Embedding" or "Embedding Only" setting.'
+K= 0   0 of 16 substring hits, 35 prompt tokens per question
+K=1 503 at rank 1, hit -> 'The health endpoint returns HTTP status code 503 when the model is still being loaded.'
+K=1 --parallel at rank 2, miss -> 'The option that sets the number of server slots is `fail_on_no_slot`.'
+K=1 9931 at rank 1, hit -> 'The server listens by default on port 9931.'
+K=1 --rerank at rank 3, miss -> 'The option that enables the reranking endpoint is `/v1/rerank`.'
+K=1 --api-key at rank 1, hit -> 'The option that sets a key for authentication is `--api-key KEY`.'
+K=1 --props at rank 2, miss -> '--header Accept: application/json'
+K=1 --slot-save-path at rank 2, miss -> 'The server parameter that names the directory where the prompt cache of a slot is saved is `id_slot`.'
+K=1 --sleep-idle-seconds at rank 1, hit -> 'The option that makes the server sleep after a period of idleness is `--sleep-idle-seconds`.'
+K=1 --chat-template-file at rank 1, hit -> 'The option `--chat-template-file JINJA_TEMPLATE_FILE` sets a custom Jinja chat template file.'
+K=1 3600 at rank 1, hit -> 'The default read and write timeout of the server is 3600 seconds.'
+K=1 /metrics at rank 1, hit -> 'The endpoint that exports metrics that Prometheus can read is `/metrics`.'
+K=1 /lora-adapters at rank 1, hit -> 'The endpoint that returns the list of all LoRA adapters is `/lora-adapters`.'
+K=1 --alias at rank 10, miss -> 'The argument that sets a custom value for the id field of the model is `id`.'
+K=1 /detokenize at rank 1, hit -> 'The endpoint that converts tokens to text is `/detokenize`.'
+K=1 --cors-origins at rank 2, miss -> 'The flag that limits the origins from which a page in a browser may reach the server is `Origin`.'
+K=1 --embedding at rank 1, hit -> 'The option that restricts the server to the embedding use case is `--embedding, --embeddings`.'
+K= 1  10 of 16 substring hits, 122 prompt tokens per question
+K=3 503 at rank 1, hit -> 'The health endpoint returns HTTP status code 503 when the model is still being loaded.'
+K=3 --parallel at rank 2, hit -> 'The option that sets the number of server slots is `-np, --parallel N`.'
+K=3 9931 at rank 1, hit -> 'The server listens by default on port 9931.'
+K=3 --rerank at rank 3, hit -> 'The option `--reranking` enables the reranking endpoint.'
+K=3 --api-key at rank 1, hit -> 'The option `--api-key KEY` sets a key for authentication.'
+K=3 --props at rank 2, hit -> '--props'
+K=3 --slot-save-path at rank 2, hit -> 'The server parameter that names the directory where the prompt cache of a slot is saved is `--slot-save-path`.'
+K=3 --sleep-idle-seconds at rank 1, hit -> 'The option that makes the server sleep after a period of idleness is the `--sleep-idle-seconds` command-line argument.'
+K=3 --chat-template-file at rank 1, hit -> 'The option that sets a custom Jinja chat template file is `--chat-template-file`.'
+K=3 3600 at rank 1, hit -> 'The default read and write timeout of the server is 3600 seconds.'
+K=3 /metrics at rank 1, hit -> 'The endpoint `/metrics` exports metrics that Prometheus can read.'
+K=3 /lora-adapters at rank 1, hit -> 'The endpoint `/lora-adapters` returns the list of all LoRA adapters.'
+K=3 --alias at rank 10, miss -> 'The argument that sets a custom value for the id field of the model is `--id`.'
+K=3 /detokenize at rank 1, hit -> 'The endpoint that converts tokens to text is `/detokenize`.'
+K=3 --cors-origins at rank 2, hit -> 'The flag that limits the origins from which a page in a browser may reach the server is `--cors-origins`.'
+K=3 --embedding at rank 1, hit -> 'The option that restricts the server to the embedding use case is `--embedding, --embeddings`.'
+K= 3  15 of 16 substring hits, 260 prompt tokens per question
+K=10 503 at rank 1, hit -> 'The HTTP status code for the health endpoint when the model is still loading is 503.'
+K=10 --parallel at rank 2, hit -> 'The option that sets the number of server slots is `-np, --parallel N`.'
+K=10 9931 at rank 1, hit -> 'The server listens by default on port 9931.'
+K=10 --rerank at rank 3, miss -> 'The option that enables the reranking endpoint is `top_n` (default: all), `model` (echoed in the Jina response), and `return_text` (TEI only).'
+K=10 --api-key at rank 1, hit -> 'The option that sets a key for authentication is `--api-key KEY`.'
+K=10 --props at rank 2, hit -> 'The option `--props` must be given before a POST to `/props` may change global properties.'
+K=10 --slot-save-path at rank 2, hit -> 'The server parameter that names the directory where the prompt cache of a slot is saved is `--slot-save-path`.'
+K=10 --sleep-idle-seconds at rank 1, hit -> 'The option that makes the server sleep after a period of idleness is `--sleep-idle-seconds SECONDS`.'
+K=10 --chat-template-file at rank 1, hit -> 'The option that sets a custom Jinja chat template file is `--chat-template-file`.'
+K=10 3600 at rank 1, hit -> 'The default read and write timeout of the server is 3600 seconds.'
+K=10 /metrics at rank 1, hit -> 'The endpoint `/metrics` exports metrics that Prometheus can read.'
+K=10 /lora-adapters at rank 1, hit -> 'GET `/lora-adapters`: Get list of all LoRA adapters'
+K=10 --alias at rank 10, hit -> 'The `--alias` argument sets a custom value for the id field of the model.'
+K=10 /detokenize at rank 1, hit -> 'The endpoint that converts tokens to text is `/detokenize`.'
+K=10 --cors-origins at rank 2, hit -> 'The flag that limits the origins from which a page in a browser may reach the server is `--cors-origins`.'
+K=10 --embedding at rank 1, hit -> 'The option that restricts the server to the embedding use case is `--embedding, --embeddings`.'
+K=10  15 of 16 substring hits, 816 prompt tokens per question

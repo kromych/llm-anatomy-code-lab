@@ -1,9 +1,7 @@
-# visitor.py ROOT_URL KIND -- what a visitor without a key can learn from
-# a model server and change in it. KIND is llama (llama-server with one
-# model), router (llama-server without a model), or ollama. The probes
-# that would change something name a model that does not exist, so the
-# status tells whether the door is open and nothing is lost.
-# Standard library only.
+# visitor.py ROOT_URL KIND -- run only on your isolated, disposable lab
+# instances (llama, router or ollama), with no real model named GHOST.
+# Reports a direct request and a separate OPTIONS header comparison.
+# No browser runs here. Standard library only.
 import json, sys, urllib.request, urllib.error
 
 ROOT, KIND = sys.argv[1], sys.argv[2]
@@ -26,7 +24,7 @@ def show(method, path, body=None, note=lambda text: ""):
     _, _, headers = ask("OPTIONS", path, None, dict(
         PAGE, **{"Access-Control-Request-Method": method}))
     page = headers.get("Access-Control-Allow-Origin") or "-"
-    page = "any page" if page == PAGE["Origin"] else "no page"
+    page = "echo" if page == PAGE["Origin"] else "no echo"
     print(f"{method:6} {path:21} {status}  {page:8}  {note(text)}")
 
 def said(text):                          # the error, or the keys
@@ -47,7 +45,7 @@ def listed(key):
     return lambda text: ("%d models listed" % len(json.loads(text)[key])
                          if key in text else said(text))
 
-print("method path                 status, from a page?, and the reply")
+print("method path                 status, echo?, and the reply")
 if KIND == "llama":
     ask("POST", "/v1/chat/completions", {"max_tokens": 8, "messages": [
         {"role": "user", "content": "My password is hunter2."}]})

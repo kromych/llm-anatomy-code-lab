@@ -1,28 +1,34 @@
-# rag.py EMBED_BASE CHAT_BASE DOCUMENT QUESTIONS [K] -- retrieval end to
-# end: cut a Markdown document into passages, find the passages nearest
-# to each question with embed.py, and let a chat model answer without
-# them and with the best K, three unless K is given.  QUESTIONS holds a
-# question, a tab, and a string that a right answer contains, on each
-# line.  Standard library only.
+# rag.py EMBED_BASE CHAT_BASE DOCUMENT QUESTIONS [K ...]
+# QUESTIONS contains one question, a tab and a substring to look for
+# per line. Report retrieval and reply hits separately for each K.
+# Use a trusted document and local models. Standard library only.
 import json, sys, urllib.request
 from embed import embed, rank
 
 def passages_of(text, limit):
-    """Blocks between blank lines, cut at line ends to LIMIT characters;
-    each passage begins with the heading it stands under."""
-    out, heading = [], ""
-    for block in text.split("\n\n"):
-        lines = [line for line in block.split("\n") if line.strip()]
-        if lines and lines[0].startswith("#"):
-            heading = lines.pop(0).lstrip("# ")
-        piece = ""
-        for line in lines:
-            if piece and len(piece) + len(line) > limit:
+    """Split on blank lines, then at line ends where possible.
+    Count body characters including line breaks, excluding the heading.
+    Keep the rest of an overlong line for the next passage."""
+    if limit < 1:
+        raise ValueError("need a positive passage length")
+    out, heading, piece = [], "", ""
+    for line in text.splitlines(keepends=True):
+        title = line.startswith("#")
+        if title or not line.strip() or len(piece) + len(line) > limit:
+            if piece:
                 out.append(heading + "\n" + piece)
                 piece = ""
-            piece += line[:limit] + "\n"
-        if piece:
-            out.append(heading + "\n" + piece)
+        if title:
+            heading = line.lstrip("# ").rstrip()
+        elif line.strip():
+            for i in range(0, len(line), limit):
+                part = line[i:i + limit]
+                if i + limit < len(line):
+                    out.append(heading + "\n" + part)
+                else:
+                    piece += part
+    if piece:
+        out.append(heading + "\n" + piece)
     return out
 
 def vectors_of(base, passages, batch=16):
@@ -32,8 +38,9 @@ def vectors_of(base, passages, batch=16):
 def answer(base, question, found):
     system = "Answer in one short sentence."
     if found:
-        system += (" Take the answer from these passages of the "
-                   "documentation:\n\n" + "\n---\n".join(found))
+        system += " Answer from the documentation supplied by the user."
+        question = "Documentation:\n" + "\n---\n".join(found) + \
+            "\n\nQuestion: " + question
     body = {"model": "chat", "temperature": 0, "max_tokens": 100,
             "messages": [{"role": "system", "content": system},
                          {"role": "user", "content": question}],
@@ -45,37 +52,46 @@ def answer(base, question, found):
     return (reply["choices"][0]["message"]["content"],
             reply["usage"]["prompt_tokens"])
 
-embed_base, chat_base = sys.argv[1], sys.argv[2]
-text = open(sys.argv[3]).read()
-questions = [line.rstrip("\n").split("\t") for line in open(sys.argv[4])]
-K = int(sys.argv[5]) if len(sys.argv) > 5 else 3
-print(f"{len(text)} characters, {len(questions)} questions")
-print(f"passages of at most  passages  first holds answer  one of {K}")
-for limit in (300, 600, 1200, 2400):
-    passages = passages_of(text, limit)
-    vectors = vectors_of(embed_base, passages)
-    first = three = 0
-    for question, expect in questions:
-        found = [p for _, p in rank(embed_base, question, passages,
-                                    vectors, K)]
-        first += expect in found[0]
-        three += any(expect in p for p in found)
-    print(f"{limit:8} characters {len(passages):9} {first:15} {three:15}")
-    if limit == 600:
-        kept = passages, vectors
+def main():
+    embed_base, chat_base = sys.argv[1:3]
+    with open(sys.argv[3], encoding="utf-8") as f:
+        text = f.read()
+    with open(sys.argv[4], encoding="utf-8") as f:
+        questions = [line.rstrip("\n").split("\t") for line in f]
+    counts = [int(k) for k in sys.argv[5:]] or [3]
+    if not questions or min(counts) < 1 or any(not s for q, s in questions):
+        raise ValueError("supply questions, nonempty targets and K >= 1")
+    print(f"{len(text)} characters, {len(questions)} questions")
+    print("body limit  passages  first", *(f"  top {k}" for k in counts))
+    for limit in (300, 600, 1200, 2400):
+        passages = passages_of(text, limit)
+        if not passages:
+            raise ValueError("empty document")
+        vectors = vectors_of(embed_base, passages)
+        rows = []
+        for q, target in questions:
+            found = [p for _, p in rank(embed_base, q, passages,
+                                        vectors, len(passages))]
+            pos = next((i for i, p in enumerate(found, 1) if target in p),
+                       None)
+            rows.append((q, target, pos, found[:max(counts)]))
+        def hits(k):
+            return sum(pos is not None and pos <= k for q, t, pos, f in rows)
+        print(f"{limit:10} {len(passages):9} {hits(1):6}",
+              *(f"{hits(k):7}" for k in counts))
+        if limit == 600:
+            kept = rows
 
-passages, vectors = kept
-right = {False: 0, True: 0}
-tokens = {False: 0, True: 0}
-for question, expect in questions:
-    found = [p for _, p in rank(embed_base, question, passages, vectors,
-                                K)]
-    for use in (False, True):
-        reply, n = answer(chat_base, question, found if use else [])
-        right[use] += expect in reply
-        tokens[use] += n
-    print(("ok   " if expect in reply else "MISS ") + question[:44],
-          "->", reply.replace("\n", " ")[:22])
-for use, label in ((False, "without passages"), (True, f"with {K}")):
-    print(f"{label:17} {right[use]:2} of {len(questions)} right, "
-          f"{tokens[use] / len(questions):.0f} prompt tokens a question")
+    for k in [0] + counts:
+        matches = tokens = 0
+        for q, target, pos, found in kept:
+            reply, n = answer(chat_base, q, found[:k])
+            matches += target in reply
+            tokens += n
+            print(f"K={k} {target} at rank {pos},",
+                  "hit" if target in reply else "miss", "->", repr(reply))
+        print(f"K={k:2}  {matches:2} of {len(kept)} substring hits, "
+              f"{tokens / len(kept):.0f} prompt tokens per question")
+
+if __name__ == "__main__":
+    main()

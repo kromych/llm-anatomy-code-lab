@@ -1,4 +1,4 @@
-# conform.py -- check a server against the Chat Completions contract.
+# conform.py -- check responses and record model and server behavior.
 # Usage: python3 conform.py BASE_URL MODEL   (standard library only)
 import json, sys, urllib.request, urllib.error
 import os                   # stream.py is kept with Chapter 9
@@ -197,9 +197,11 @@ TESTS = [t_models, t_basic, t_stream, t_stop, t_length,
          t_reasoning, t_tool_auto, t_tool_required, t_tool_stream,
          t_schema, t_error]
 
+PROBES = {t_seed, t_cached, t_reasoning, t_tool_auto, t_tool_stream}
 for t in TESTS:
+    yes, no = ("SEEN", "UNSEEN") if t in PROBES else ("PASS", "FAIL")
     try:
         t()
-        print("PASS ", t.__name__)
+        print(yes, t.__name__)
     except Exception as e:  # report and go on to the next check
-        print("FAIL ", t.__name__, "--", type(e).__name__, str(e)[:120])
+        print(no, t.__name__, "--", type(e).__name__, str(e)[:120])
