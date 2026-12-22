@@ -6,11 +6,12 @@
 #
 #   powershell -File inventory.ps1                  all tools
 #   powershell -File inventory.ps1 ollama codex     only these tools
-#   powershell -File inventory.ps1 -Remove codex    list, then offer to delete
-#                                                   each per-user path, asking
-#                                                   every time
-# Nothing is deleted unless -Remove is given and you answer "y" for that path.
+# Read only, even for paths supplied by the environment.
 param([switch]$Remove, [Parameter(ValueFromRemainingArguments)][string[]]$Tools)
+if ($Remove) {
+  [Console]::Error.WriteLine('Inventory is read-only. See Appendix B for lab cleanup.')
+  exit 2
+}
 $ErrorActionPreference = 'SilentlyContinue'
 $U = $env:USERPROFILE; $L = $env:LOCALAPPDATA; $R = $env:APPDATA
 $HF = if ($env:HF_HOME) { $env:HF_HOME } else { "$U\.cache\huggingface" }
@@ -58,18 +59,18 @@ $All = [ordered]@{
 }
 if (-not $Tools) { $Tools = $All.Keys }
 function Size($p) {
-  $i = Get-Item -Force $p
+  $i = Get-Item -Force -LiteralPath $p
   if (-not $i.PSIsContainer) { return '{0:N1}M' -f ($i.Length / 1MB) }
-  '{0:N0}M' -f ((Get-ChildItem -Force -Recurse -File $p | Measure-Object Length -Sum).Sum / 1MB)
+  '{0:N0}M' -f ((Get-ChildItem -Force -Recurse -File -LiteralPath $p | Measure-Object Length -Sum).Sum / 1MB)
 }
 function Short($p) { $p.Replace($U, '%USERPROFILE%') }
 $listen = Get-NetTCPConnection -State Listen
 $userPath = (Get-ItemProperty HKCU:\Environment).Path -split ';'
 foreach ($t in $Tools) {
   $d = $All[$t]; if (-not $d) { "== $t (unknown)"; continue }
-  "== $t"; $mine = @()
-  foreach ($p in $d.dirs) { if (Test-Path $p) { '  dir   {0,-7} {1}' -f (Size $p), (Short $p); $mine += $p } }
-  foreach ($p in $d.creds) { if (Test-Path $p) { "  cred  present  $(Short $p) (contents not read)" } }
+  "== $t"
+  foreach ($p in $d.dirs) { if (Test-Path -LiteralPath $p) { '  dir   {0,-7} {1}' -f (Size $p), (Short $p) } }
+  foreach ($p in $d.creds) { if (Test-Path -LiteralPath $p) { "  cred  present  $(Short $p) (contents not read)" } }
   if ($d.proc) {
     $procs = Get-Process | Where-Object { $_.ProcessName -match $d.proc }
     foreach ($p in $procs) { '  proc  {0,-7} {1}' -f $p.Id, $p.ProcessName }
@@ -94,9 +95,4 @@ foreach ($t in $Tools) {
                 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall' |
     Get-ItemProperty | Where-Object { $_.DisplayName -match $n } |
     ForEach-Object { "  unin  $($_.DisplayName)" }
-  if ($Remove) {
-    foreach ($p in $mine) {
-      $a = Read-Host "delete $(Short $p) ? [y/N]"
-      if ($a -eq 'y') { Remove-Item -Recurse -Force $p; '  deleted' } }
-  }
 }

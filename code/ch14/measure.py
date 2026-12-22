@@ -1,15 +1,17 @@
 """measure.py: a model alone versus the same model with MCP tools.
 
-  python3 measure.py QUESTIONS.json BACKEND BASE MODEL OUT.jsonl \
+  python3 measure.py QUESTIONS.json BACKEND BASE MODEL OUTDIR \
       [--runs N] [--modes alone,tools] -- SERVER COMMAND ...
 
 BACKEND is "openai" (POST BASE/chat/completions, e.g. llama-server or
 Ollama's /v1) or "ollama" (Ollama's native POST BASE/api/chat).  Each
 question is asked once without tools and once with the tools of the MCP
 server; the last line of the reply, "ANSWER: ...", is graded against the
-expected answer.  One JSON object per question and mode goes to OUT.jsonl.
+expected answer. OUTDIR must be new. It receives the questions and
+results/data.jsonl, with one JSON object per question, run, and mode.
 """
 import argparse, json, os, re, sys, time, urllib.error, urllib.request
+from pathlib import Path
 from fractions import Fraction
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                 "..", "ch13"))
@@ -117,7 +119,7 @@ def grade(q, answer):
         return False
     try:
         got = Fraction(m.group(1).replace(",", "").replace(" ", ""))
-    except ValueError:
+    except (ValueError, ZeroDivisionError):
         return False
     return got == Fraction(e["value"])
 
@@ -131,39 +133,52 @@ def main():
     cut = sys.argv.index("--")
     args, server = p.parse_args(sys.argv[1:cut]), sys.argv[cut + 1:]
     chat, result = BACKENDS[args.backend]
-    questions = json.load(open(args.questions))
+    source = Path(args.questions).read_bytes()
+    questions = json.loads(source)
+    modes = args.modes.split(",")
+    if len({q["id"] for q in questions}) != len(questions):
+        p.error("duplicate question id")
+    if (args.runs < 1 or len(set(modes)) != len(modes)
+            or not set(modes) <= {"alone", "tools"}):
+        p.error("positive run count and distinct modes required")
+    root = Path(args.out)
+    root.mkdir(parents=True, exist_ok=False)
+    (root / "questions.json").write_bytes(source)
+    (root / "results").mkdir()
     conn = Connection(server)
-    conn.open()
-    tools = mcp_tools(conn, args.server_name)
-    with open(args.out, "a") as out:
-        for run in range(1, args.runs + 1):
-            for q in questions:
-                for mode in args.modes.split(","):
-                    t = time.perf_counter()
-                    try:
-                        text, turns, ncalls, tokens, msgs = ask(
-                            chat, result, args.base, args.model,
-                            q["question"], conn,
-                            tools if mode == "tools" else None,
-                            args.server_name)
-                    except urllib.error.HTTPError as e:   # engine failed
-                        err = e.read().decode(errors="replace")
-                        text, turns, ncalls, tokens = "", 0, 0, 0
-                        msgs = [{"role": "error", "content": err}]
-                    secs = time.perf_counter() - t
-                    ans = final_answer(text)
-                    rec = {"run": run, "id": q["id"], "mode": mode,
-                           "backend": args.backend, "model": args.model,
-                           "answer": ans, "correct": grade(q, ans),
-                           "turns": turns, "tool_calls": ncalls,
-                           "tokens": tokens, "seconds": round(secs, 2),
-                           "transcript": msgs}
-                    out.write(json.dumps(rec) + "\n")
-                    out.flush()
-                    print("%d %-4s %-5s %-5s %6.1fs %2d turns %s" % (
-                        run, q["id"], mode, rec["correct"], secs, turns,
-                        ans), file=sys.stderr)
-    conn.close()
+    try:
+        conn.open()
+        tools = mcp_tools(conn, args.server_name)
+        with (root / "results" / "data.jsonl").open("x") as out:
+            for run in range(1, args.runs + 1):
+                for q in questions:
+                    for mode in modes:
+                        t = time.perf_counter()
+                        try:
+                            text, turns, ncalls, tokens, msgs = ask(
+                                chat, result, args.base, args.model,
+                                q["question"], conn,
+                                tools if mode == "tools" else None,
+                                args.server_name)
+                        except urllib.error.HTTPError as e:   # engine failed
+                            err = e.read().decode(errors="replace")
+                            text, turns, ncalls, tokens = "", 0, 0, 0
+                            msgs = [{"role": "error", "content": err}]
+                        secs = time.perf_counter() - t
+                        ans = final_answer(text)
+                        rec = {"run": run, "id": q["id"], "mode": mode,
+                               "backend": args.backend, "model": args.model,
+                               "answer": ans, "correct": grade(q, ans),
+                               "turns": turns, "tool_calls": ncalls,
+                               "tokens": tokens, "seconds": round(secs, 2),
+                               "transcript": msgs}
+                        out.write(json.dumps(rec) + "\n")
+                        out.flush()
+                        print("%d %-4s %-5s %-5s %6.1fs %2d turns %s" % (
+                            run, q["id"], mode, rec["correct"], secs, turns,
+                            ans), file=sys.stderr)
+    finally:
+        conn.close()
 
 if __name__ == "__main__":
     main()

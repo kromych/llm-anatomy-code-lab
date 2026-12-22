@@ -4,7 +4,7 @@
 starts the server, selects a protocol version (Algorithm I), lists the
 tools and calls list_files.
 """
-import itertools, json, queue, subprocess, sys, threading
+import itertools, json, queue, subprocess, sys, threading, time
 
 MODERN = ["2026-07-28"]
 LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26"]
@@ -27,9 +27,12 @@ class Connection:
         self.caps = {}                # the capabilities of this client
 
     def reader(self):                 # one thread reads the server
-        for line in self.proc.stdout:
-            self.inbox.put(json.loads(line))
-        self.inbox.put(None)          # end of file: the server is gone
+        try:
+            with self.proc.stdout as stream:
+                for line in stream:
+                    self.inbox.put(json.loads(line))
+        finally:
+            self.inbox.put(None)      # end of file: the server is gone
 
     def send(self, msg):
         self.proc.stdin.write(json.dumps(msg) + "\n")
@@ -43,14 +46,18 @@ class Connection:
                 P + "clientCapabilities": self.caps, P + "clientInfo": INFO}
         self.send({"jsonrpc": "2.0", "id": rid, "method": method,
                    "params": params})
+        end = time.monotonic() + timeout
         while True:
-            msg = self.inbox.get(timeout=timeout)   # may raise Empty
+            left = end - time.monotonic()
+            if left <= 0:
+                raise queue.Empty
+            msg = self.inbox.get(timeout=left)
             if msg is None:
                 raise EOFError("the server closed its output")
             if "method" in msg and "id" in msg:     # a server request
                 self.send({"jsonrpc": "2.0", "id": msg["id"], "error":
                            {"code": -32601, "message": "not supported"}})
-            elif msg.get("id") == rid:
+            elif type(msg.get("id")) is int and msg["id"] == rid:
                 break                 # skip notifications and the rest
         if "error" in msg:
             raise RpcError(msg["error"])
@@ -62,24 +69,26 @@ class Connection:
             try:                                                # I1
                 r = self.request("server/discover", timeout=timeout)
             except RpcError as e:
-                theirs = []
-                if e.code == -32022:                            # I3
-                    theirs = (e.data or {}).get("supported", [])
+                if e.code in (-32020, -32021) or attempt:
+                    raise             # modern error or failed retry
+                if e.code != -32022:
+                    break             # legacy servers vary
+                theirs = (e.data or {}).get("supported", [])    # I3
                 common = [v for v in MODERN if v in theirs]
-                if common and attempt == 0:
-                    self.version = common[0]
-                    continue
-                if theirs and not set(theirs) & set(LEGACY):
-                    raise             # modern, but nothing in common
-                break
+                if not common:
+                    raise
+                self.version = common[0]
+                continue
             except queue.Empty:
-                break                 # silence: perhaps a legacy server
+                if attempt:
+                    raise             # we know this server is modern
+                break                 # silence on the first probe
             theirs = r.get("supportedVersions", [])             # I2
             common = [v for v in MODERN if v in theirs]
-            if common:
-                self.version = common[0]
-                return r
-            break
+            if not common:
+                raise RuntimeError("no common modern version")
+            self.version = common[0]
+            return r
         return self.handshake()       # I4: initialize, then initialized
 
     def handshake(self):                                        # I4

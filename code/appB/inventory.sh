@@ -6,12 +6,7 @@
 #
 #   ./inventory.sh                 all tools
 #   ./inventory.sh ollama codex    only these tools
-#   ./inventory.sh --remove codex  list, then offer to delete each user-owned
-#                                  path of these tools, asking every time
-#
-# The script deletes nothing unless --remove is given and you answer "y" for
-# that path.  It never uses sudo; system-wide paths are listed with the
-# command that removes them, for you to run yourself.
+# Read only. A path may be shared or supplied by the environment.
 set -u
 OS=$(uname -s)
 C=${XDG_CACHE_HOME:-$HOME/.cache}
@@ -22,8 +17,12 @@ T=${TMPDIR:-/tmp}; T=${T%/}
 AS="$HOME/Library/Application Support"
 LC="$HOME/Library/Caches"
 HF=${HF_HOME:-$C/huggingface}
-REMOVE=0
-[ "${1:-}" = "--remove" ] && { REMOVE=1; shift; }
+for arg do
+  if [ "$arg" = "--remove" ]; then
+    echo "Inventory is read-only. See Appendix B for lab cleanup." >&2
+    exit 2
+  fi
+done
 ALL="llama.cpp ollama vllm sglang lmstudio huggingface torch shaders docker
 podman searxng codex opencode goose aider openhands claude cline
 mini-swe-agent mcp-inspector inspect python node"
@@ -152,11 +151,11 @@ short() { local p=$1
   case $p in "$HOME"/*) p="~${p#"$HOME"}" ;; esac
   printf '%s' "$p"; }
 size() { if [ -d "$1" ] && ! { [ -r "$1" ] && [ -x "$1" ]; }; then echo root
-  else du -sh "$1" 2>/dev/null | cut -f1; fi; }
+  else du -sh -- "$1" 2>/dev/null | cut -f1; fi; }
 mode() { if [ "$OS" = Darwin ]; then stat -f %Lp "$1"; else stat -c %a "$1"; fi; }
 
 for t in $TOOLS; do
-  printf '== %s\n' "$t"; mine=""
+  printf '== %s\n' "$t"
   while read -r kind p; do
     [ -e "$p" ] || [ -L "$p" ] || continue
     case $kind in
@@ -164,7 +163,7 @@ for t in $TOOLS; do
             "$(mode "$p")" "$(short "$p")" ;;
     sys)  printf '  sys   %-6s %s\n' "$(size "$p" || echo '?')" "$p" ;;
     *)    printf '  dir   %-6s %s\n' "$(size "$p")" "$(short "$p")"
-          mine="$mine$p"$'\n' ;;
+          ;;
     esac
   done < <(paths "$t" | awk '!seen[$0]++')
   pat=$(pattern "$t"); pp=$(ports "$t")
@@ -195,11 +194,4 @@ for t in $TOOLS; do
     fi
   fi
   extra "$t"
-  if [ "$REMOVE" = 1 ] && [ -n "$mine" ]; then
-    while IFS= read -r p; do
-      [ -n "$p" ] || continue
-      printf 'delete %s ? [y/N] ' "$(short "$p")"; read -r a < /dev/tty
-      [ "$a" = y ] && rm -rf -- "$p" && echo "  deleted"
-    done <<< "$mine"
-  fi
 done

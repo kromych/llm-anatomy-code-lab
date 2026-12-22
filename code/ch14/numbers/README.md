@@ -28,4 +28,7 @@ Reproduce (from `code/ch14`, with both engines running):
 
     llama-server -hf ggml-org/Qwen3-1.7B-GGUF --port 8083
     ./run_measurements.sh
-    python3 summarize.py numbers/results/*.jsonl calculator/results/*.jsonl
+
+The script prints the directory of the fresh measurements and grades them.
+To regrade the shipped transcripts offline, run `python3 summarize.py` from
+`code/ch14`. Pass a directory to grade that experiment instead.

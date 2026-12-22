@@ -25,6 +25,8 @@ def session(base, compacting):
         for turn in range(6):
             n, elided = (compact.compact(msgs, base, 2000, 1200) if compacting
                          else (None, 0))
+            if compacting and n > 2000:
+                raise RuntimeError("prompt still over budget after Z")
             t0 = time.time()
             reply = agent.chat(msgs, base)
             u, t = reply["usage"], reply.get("timings", {})

@@ -12,7 +12,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..",
 import files_server as mcp
 
 MAX_LENGTH = 500          # characters in an expression
-MAX_BITS = 10_000         # size of any intermediate numerator/denominator
+MAX_BITS = 10_000         # bound on the components of a retained value
+MAX_EXP = 3000            # magnitude of a literal's decimal exponent
 
 BINARY = {ast.Add: operator.add, ast.Sub: operator.sub,
           ast.Mult: operator.mul, ast.Div: operator.truediv,
@@ -23,15 +24,16 @@ UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 class CalcError(ValueError):
     pass
 
-def number(node):
-    v = node.value
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        raise CalcError("only numbers are allowed, not %r" % (v,))
-    if isinstance(v, float):          # 0.1 means exactly 1/10
-        if v != v or v in (float("inf"), float("-inf")):
-            raise CalcError("number too large: %s" % v)
-        v = Fraction(repr(v))
-    return Fraction(v)
+def number(node, text):
+    if type(node.value) is int:
+        return check(Fraction(node.value))
+    if type(node.value) is not float:
+        raise CalcError("expected an integer or a decimal")
+    digits = ast.get_source_segment(text, node).replace("_", "")
+    _, _, exponent = digits.lower().partition("e")
+    if exponent and abs(int(exponent)) > MAX_EXP:
+        raise CalcError("decimal exponent out of range")
+    return check(Fraction(digits))
 
 def check(x):
     if max(x.numerator.bit_length(), x.denominator.bit_length()) > MAX_BITS:
@@ -48,14 +50,14 @@ def power(x, y):
         raise CalcError("division by zero")
     return x ** y.numerator
 
-def value(node):
+def value(node, text):
     """Evaluate the tree below node, allowing arithmetic only."""
     if isinstance(node, ast.Constant):
-        return number(node)
+        return number(node, text)
     if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY:
-        return UNARY[type(node.op)](value(node.operand))
+        return UNARY[type(node.op)](value(node.operand, text))
     if isinstance(node, ast.BinOp) and type(node.op) in BINARY:
-        x, y = value(node.left), value(node.right)
+        x, y = value(node.left, text), value(node.right, text)
         if isinstance(node.op, ast.Pow):
             return check(power(x, y))
         if y == 0 and isinstance(node.op, (ast.Div, ast.FloorDiv,
@@ -76,7 +78,7 @@ def calculate(text):
         tree = ast.parse(text, mode="eval")
     except SyntaxError as e:
         raise CalcError("syntax error: %s" % e.msg) from None
-    x = value(tree.body)
+    x = value(tree.body, text)
     if x.denominator == 1:
         return "%s = %d" % (text, x.numerator)
     with decimal.localcontext() as ctx:
@@ -92,7 +94,9 @@ TOOLS = [{
     "inputSchema": {"type": "object", "additionalProperties": False,
                     "properties": {"expression": {
                         "type": "string", "maxLength": MAX_LENGTH,
-                        "description": "for example (12345 * 6789) // 7"}},
+                        "description": "Decimal exponents from -3000 to "
+                                       "3000. Use // for floor division, "
+                                       "/ for exact division."}},
                     "required": ["expression"]},
     "annotations": {"readOnlyHint": True, "openWorldHint": False}}]
 
@@ -111,7 +115,7 @@ def call_tool(name, args):
     return {"content": [{"type": "text", "text": text}], "isError": error}
 
 mcp.TOOLS, mcp.call_tool = TOOLS, call_tool
-mcp.INFO = {"name": "calculator", "version": "1.0"}
+mcp.INFO = {"name": "calculator", "version": "1.1"}
 
 if __name__ == "__main__":
     mcp.main()

@@ -45,6 +45,8 @@ def call_tool(name, args):
     if name not in ("list_files", "read_file"):
         raise RpcError(-32602, "Unknown tool: " + str(name))
     try:
+        if set(args) - {"path"}:
+            raise ValueError("unexpected argument")
         rel = args.get("path", ".")
         if not isinstance(rel, str):
             raise ValueError("path must be a string")
@@ -67,22 +69,30 @@ legacy = None              # the version agreed by initialize, if any
 def handle(msg):
     """Algorithm O: answer one message; None for a notification."""
     global legacy
-    method, params = msg.get("method"), msg.get("params") or {}
+    method, params = msg.get("method"), msg.get("params", {})
     if (msg.get("jsonrpc") != "2.0" or not isinstance(method, str)
-            or msg.get("id", 0) is None):       # MCP: no null id
+            or type(msg.get("id", 0)) not in (str, int)):
         raise RpcError(-32600, "Invalid request")
     if "id" not in msg:                                         # O1
         return None
+    if not isinstance(params, dict):
+        raise RpcError(-32602, "Expected an object for params")
     if method == "initialize":                                  # O2
+        if not LEGACY:
+            raise RpcError(-32022, "Modern versions only",
+                           {"supported": MODERN})
         asked = params.get("protocolVersion")
         legacy = asked if asked in LEGACY else LEGACY[0]
         return {"protocolVersion": legacy, "serverInfo": INFO,
                 "capabilities": {"tools": {}}}
     if legacy is None:                                          # O3
-        meta = params.get("_meta") or {}
+        meta = params.get("_meta", {})
+        if not isinstance(meta, dict):
+            raise RpcError(-32602, "Invalid _meta")
         v = meta.get(P + "protocolVersion")
-        if v is None or P + "clientCapabilities" not in meta:
-            raise RpcError(-32602, "Missing _meta fields")
+        if not (isinstance(v, str) and
+                isinstance(meta.get(P + "clientCapabilities"), dict)):
+            raise RpcError(-32602, "Missing or invalid _meta fields")
         if v not in MODERN:
             raise RpcError(-32022, "Unsupported protocol version",
                            {"supported": MODERN, "requested": v})
@@ -92,8 +102,10 @@ def handle(msg):
     elif method == "tools/list":
         result = {"tools": TOOLS}
     elif method == "tools/call":
-        result = call_tool(params.get("name"),
-                           params.get("arguments") or {})
+        args = params.get("arguments", {})
+        if not isinstance(args, dict):
+            raise RpcError(-32602, "Expected an object for arguments")
+        result = call_tool(params.get("name"), args)
     elif method == "ping" and legacy:    # removed in 2026-07-28
         result = {}
     else:
@@ -110,10 +122,11 @@ def respond(line):
     try:
         msg = json.loads(line)
     except ValueError:
-        msg = None
-    if not isinstance(msg, dict):
         return {"jsonrpc": "2.0", "id": None,
                 "error": {"code": -32700, "message": "Parse error"}}
+    if not isinstance(msg, dict) or type(msg.get("id", 0)) not in (str, int):
+        return {"jsonrpc": "2.0", "id": None,
+                "error": {"code": -32600, "message": "Invalid request"}}
     try:
         result = handle(msg)
     except RpcError as e:

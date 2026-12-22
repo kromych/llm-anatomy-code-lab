@@ -6,6 +6,11 @@
   and parentheses only; exact integers and `fractions.Fraction`; at most
   500 characters and 10,000 bits per number; powers checked before they
   are computed. `eval` and `exec` are never used.
+  Version 1.1 reads decimal literals from the source text and bounds the
+  written exponent to +/-3000. Its schema explains / and // instead of
+  showing the floor-division example used in the archived 1.0 runs.
+  To regrade those runs offline, use `python3 summarize.py` in `code/ch14`.
+  The live `run_measurements.sh` uses a new directory on each invocation.
 - `make_questions.py` - writes `questions.json`: 12 arithmetic questions
   (long products, nested parentheses, large powers, fractions).
 - `results/ollama-native.jsonl` - `../measure.py` with Ollama's native
