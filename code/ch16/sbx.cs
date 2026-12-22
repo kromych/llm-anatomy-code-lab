@@ -118,9 +118,6 @@ static class Sbx
         string display, string description, IntPtr caps, int count,
         out IntPtr sid);
     [DllImport(U, CharSet = CharSet.Unicode)]
-    static extern int DeriveAppContainerSidFromAppContainerName(
-        string name, out IntPtr sid);
-    [DllImport(U, CharSet = CharSet.Unicode)]
     static extern int DeleteAppContainerProfile(string name);
     [DllImport(K, SetLastError = true)]
     static extern IntPtr CreateJobObject(IntPtr attributes, string name);
@@ -170,10 +167,13 @@ static class Sbx
         if (verb == "rmprofile")
             return DeleteAppContainerProfile(name);
         IntPtr sid, text;
-        if (CreateAppContainerProfile(name, name, name, IntPtr.Zero, 0,
-                                      out sid) < 0)     // already there
-            DeriveAppContainerSidFromAppContainerName(name, out sid);
-        ConvertSidToStringSid(sid, out text);
+        int status = CreateAppContainerProfile(name, name, name, IntPtr.Zero, 0,
+                                               out sid);
+        if (status != 0) return status;   // never adopt an existing profile
+        if (!ConvertSidToStringSid(sid, out text)) {
+            DeleteAppContainerProfile(name);   // created by this call
+            return 1;
+        }
         Console.WriteLine(Marshal.PtrToStringUni(text));
         return 0;
     }

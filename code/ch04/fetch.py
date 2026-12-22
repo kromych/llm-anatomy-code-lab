@@ -1,6 +1,10 @@
 # Fetch byte ranges of remote model files and locate one tensor.
 # usage: fetch.py OUTDIR
-import json, struct, sys, urllib.request, os
+import json, struct, sys, os
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "ch02" / "scripts"))
+from stlib import read
 
 OUT = sys.argv[1]
 ST = ("https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/"
@@ -8,10 +12,8 @@ ST = ("https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct/"
 GG = ("https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/"
       "resolve/main/SmolLM2-135M-Instruct-{}.gguf")
 
-def rng(url, a, b):
-    req = urllib.request.Request(url, headers={"Range": f"bytes={a}-{b}"})
-    with urllib.request.urlopen(req) as r:
-        return r.read()
+def rng(url, a, b, *, prefix=False):
+    return read(url, a, b - a + 1, prefix=prefix)
 
 # --- safetensors
 n = struct.unpack("<Q", rng(ST, 0, 7))[0]
@@ -31,7 +33,7 @@ SIZE = {0: (1, 4), 1: (1, 2), 2: (32, 18), 3: (32, 20), 8: (32, 34),
         30: (1, 2), 12: (256, 144), 14: (256, 210)}
 
 def gguf_locate(url, want):
-    buf = rng(url, 0, 8 * 1024 * 1024 - 1)
+    buf = rng(url, 0, 8 * 1024 * 1024 - 1, prefix=True)
     p = 0
     def u(fmt):
         nonlocal p

@@ -1,5 +1,8 @@
 """Offline checks for both checkpoint readers. Run with python3 test_ranges.py."""
 import io
+from pathlib import Path
+import runpy
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -42,6 +45,21 @@ class Ranges(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     read(URL, 4, 3)
             self.assertEqual(reply.requests, [])
+
+    def test_other_demos_reject_ignored_range(self):
+        scripts = Path(__file__).resolve().parent
+        fetch = scripts.parents[1] / "ch04" / "fetch.py"
+        for path, args in ((scripts / "st_header.py", [URL]),
+                           (scripts / "st_tensor.py", [URL, "weight", "3"]),
+                           (fetch, ["."])):
+            reply = Reply(200, "", b"ignored")
+            with self.subTest(script=path.name), \
+                    patch.object(sys, "argv", [str(path), *args]), \
+                    patch.object(sys, "path", sys.path.copy()), \
+                    patch("urllib.request.urlopen", return_value=reply):
+                with self.assertRaisesRegex(ValueError, "206"):
+                    runpy.run_path(str(path))
+                self.assertEqual(reply.requests, [])
 
     def test_limits_and_short_body(self):
         reply = Reply(206, "bytes 4-6/9", b"xy")

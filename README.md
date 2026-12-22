@@ -22,6 +22,17 @@ the machines. In the records, the account under which the lab ran is written
 
 ## Running the programs
 
+[Find an experiment](TRY_IT.md) by its heading in the book. The guide
+gives the working directory, packages, model, port and any platform
+restrictions. The inventories in Appendix B are read-only. Start with
+the recorded evidence for experiments that require a disposable machine.
+
+The experiments include archived runs and dated checks made with newer
+software. See each record for its build and conditions. Some evaluations
+retain only summaries. In particular, the original plurality vote in
+Chapter 17 cannot be recovered from per-question success counts alone.
+
+
 The programs need Python 3.11 or later. Most use the standard library alone;
 a chapter that needs more says so in its README, `requirements.txt`, or
 Table A.2 of the book. Use a virtual environment (`python3 -m venv venv`, or

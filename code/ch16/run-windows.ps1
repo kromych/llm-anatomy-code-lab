@@ -1,3 +1,5 @@
+# Use a disposable Windows session. Desktop ACL changes last until logoff
+# and can interfere with subsequent low-integrity programs.
 # Run the battery under each Windows mechanism (Chapter 16).  The run
 # creates one directory under -Base (%TEMP% unless given) and one
 # AppContainer profile, and removes both at the end.  The mechanisms
@@ -28,7 +30,9 @@ while (-not (Test-Path "$root\port")) { Start-Sleep -Milliseconds 100 }
 Start-Sleep -Milliseconds 200
 $port = Get-Content "$root\port"
 $battery = "$bin\battery.exe", $root, $port
-$profile = 'battery.sandbox'
+$labProfile = 'battery.' + [guid]::NewGuid().ToString('N')
+$labSid = $null
+$created = $false
 $codexHome = $env:CODEX_HOME               # as the user has it
 
 function Grant($path, $sid, $rights, $type = 'Allow') {
@@ -97,7 +101,12 @@ try {
             }
         }
         if ($mech -like 'appcontainer*') {
-            $sid = & "$bin\sbx.exe" mkprofile $profile
+            if (-not $created) {
+                $labSid = & "$bin\sbx.exe" mkprofile $labProfile
+                if ($LASTEXITCODE -ne 0) { throw "Profile creation failed: $labProfile" }
+                $created = $true
+            }
+            $sid = $labSid
             Grant $bin $sid ReadAndExecute
             Grant "$root\work" $sid Modify
             Grant $git $sid $nowrite Deny
@@ -125,8 +134,11 @@ try {
     }
 } finally {
     Pop-Location
-    & "$bin\sbx.exe" rmprofile $profile | Out-Null
+    if ($created) {
+        & "$bin\sbx.exe" rmprofile $labProfile | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Warning "Profile remains: $labProfile" }
+    }
     Stop-Process $listener
     Start-Sleep -Milliseconds 300
-    Remove-Item -Recurse -Force $root
+    Remove-Item -Recurse -Force -LiteralPath $root
 }

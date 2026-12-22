@@ -6,8 +6,9 @@
   `../../ch13/files_server.py`) with `web_search(query, max_results)` and
   `fetch_page(url, max_chars)`. `fetch_page` admits only http and https
   URLs whose host resolves to global addresses, checks every redirect,
-  reads at most 1 MB in 15 s, accepts HTML and plain text, and marks the
-  page as untrusted. Set `SEARXNG_URL` (default http://127.0.0.1:8888).
+  reads at most 1 MB, accepts HTML and plain text, and marks the page as
+  untrusted. The 15-second timeout applies to blocking operations, not
+  to the total time across reads and redirects. Set `SEARXNG_URL` (default http://127.0.0.1:8888).
 - `search_run.py` - the agent loop of `../../ch13/mcp_agent.py`, recording
   each conversation in a JSONL file and printing it as the book's
   listings.
