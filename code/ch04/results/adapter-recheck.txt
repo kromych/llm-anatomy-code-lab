@@ -1,0 +1,88 @@
+## Lab rerun on S3-macOS, macOS 27.3.1 (Apple M1 Ultra, CPU, shared load).
+## Python 3.14.11, torch 2.15.0, transformers 5.23.0, peft 0.21.3,
+## NumPy 2.5.4. Commands run from a fresh working directory. Set C4 to
+## the absolute path of code/ch04/adapter. Use the files from
+## HuggingFaceTB/SmolLM2-135M at 93efa2f097d58c2a74874c7e644dbc9b0cee75a2 in
+## model/, and SmolLM2-135M.Q8_0.gguf from QuantFactory/SmolLM2-135M-GGUF
+## at d948db3614be18259a175aafd7689a70f1cb4e2f as q8.gguf.
+## The archived adapter.txt used a city prefix without the period and
+## an earlier converter that omitted the query row permutation.
+
+## python3 "$C4/train_lora.py" model adapter8 8
+before: 1 of 8 held out begin with city and period; France:' the capital of the'
+460800 numbers to train, 134975808 in all
+epoch  1: mean loss 1.181
+epoch  2: mean loss 0.726
+epoch  3: mean loss 0.688
+epoch  4: mean loss 0.674
+epoch  5: mean loss 0.671
+20 s
+after:  8 of 8 held out begin with city and period; France:' Paris. Paris is'
+
+## python3 "$C4/train_lora.py" model adapter1 1
+before: 1 of 8 held out begin with city and period; France:' the capital of the'
+57600 numbers to train, 134572608 in all
+epoch  1: mean loss 1.861
+epoch  2: mean loss 0.753
+epoch  3: mean loss 0.704
+epoch  4: mean loss 0.685
+epoch  5: mean loss 0.681
+22 s
+after:  8 of 8 held out begin with city and period; France:' Paris.\n\n'
+
+## python3 "$C4/train_lora.py" model adapter32 32
+before: 1 of 8 held out begin with city and period; France:' the capital of the'
+1843200 numbers to train, 136358208 in all
+epoch  1: mean loss 1.012
+epoch  2: mean loss 0.727
+epoch  3: mean loss 0.688
+epoch  4: mean loss 0.679
+epoch  5: mean loss 0.675
+31 s
+after:  8 of 8 held out begin with city and period; France:' Paris.\n\n'
+
+## python3 "$C4/adapter.py" model adapter8
+60 matrices adapted, scale 2; tokens [504, 3575, 282, 4649, 314]
+  without the adapter  ' the' 0.262  ' Paris' 0.094  ' located' 0.073
+  with the adapter     ' Paris' 0.981  ' France' 0.003  ' Mar' 0.003
+Q4_0 and the adapter, scoring the first city token:
+  no quantization         training  KL 0.0000  hits 40/40  mean p 0.981
+  no quantization         held out  KL 0.0000  hits  8/8  mean p 0.966
+  merged, then quantized  training  KL 0.0351  hits 40/40  mean p 0.943
+  merged, then quantized  held out  KL 0.0902  hits  8/8  mean p 0.864
+  quantized, then added   training  KL 0.0285  hits 40/40  mean p 0.948
+  quantized, then added   held out  KL 0.0679  hits  8/8  mean p 0.886
+  quantized, no adapter   training  KL 4.4619  hits  0/40  mean p 0.018
+  quantized, no adapter   held out  KL 4.5738  hits  0/8  mean p 0.013
+
+## Compare the local converter to llama.cpp tag b12359 (directory LLC).
+## python3 "$C4/lora2gguf.py" adapter8 capitals.gguf model
+## python3 "$LLC/convert_lora_to_gguf.py" --base model --outfile upstream.gguf --outtype f32 adapter8
+## To include the control, retrieve code/ch04/adapter/lora2gguf.py from
+## the supplement at f75ca45 as legacy.py. The comparison can also run
+## without old.gguf, omitting the total variation lines.
+## python3 legacy.py adapter8 old.gguf
+## PYTHONPATH="$LLC/gguf-py" python3 "$C4/check_gguf.py" q8.gguf capitals.gguf upstream.gguf old.gguf
+## llama-server 1.2.0 build 13368 (7b923e60a), -ngl 0 -np 1 -c 512.
+## The first difference compares the local and upstream converters.
+## Total variation uses half the sum of the absolute differences of
+## the returned next-token probabilities for local and legacy.
+same alpha 16.0 and 120 tensors (name, shape, type, bytes)
+France scale 0.5 tokens 49152 max absolute probability difference 0.0
+  total variation from unpermuted adapter 0.032438
+France scale 1 tokens 49152 max absolute probability difference 0.0
+  total variation from unpermuted adapter 0.006482
+India scale 0.5 tokens 49152 max absolute probability difference 0.0
+  total variation from unpermuted adapter 0.147918
+India scale 1 tokens 49152 max absolute probability difference 0.0
+  total variation from unpermuted adapter 0.058744
+Japan scale 0.5 tokens 49152 max absolute probability difference 0.0
+  total variation from unpermuted adapter 0.015924
+Japan scale 1 tokens 49152 max absolute probability difference 0.0
+  total variation from unpermuted adapter 0.001986
+scale 0     p(top) 0.2353  ' the capital of the country.'
+scale 0.125 p(top) 0.5004  ' Paris.\n\nThe capital'
+scale 0.25  p(top) 0.8743  ' Paris.\n\nThe capital'
+scale 0.5   p(top) 0.9750  ' Paris. Paris is the largest'
+scale 1     p(top) 0.9794  ' Paris. Paris is the capital'
+scale 2     p(top) 0.7320  ' Paris. France is a capital'

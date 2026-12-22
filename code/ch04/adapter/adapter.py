@@ -8,7 +8,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 for d in ("..", "../../ch05/scripts", "../../ch03/scripts"):
     sys.path.insert(0, os.path.join(HERE, d))
 import forward as F, bpe, quant
-from capitals import CAPITALS
+from capitals import CAPITALS, HELD_OUT
 
 model, adapter = sys.argv[1], sys.argv[2]
 cfg = json.load(open(model + "/config.json"))
@@ -78,20 +78,24 @@ if len(sys.argv) > 3:
     print("  llama-server, --lora ", "  ".join(
         f"{t['token']!r} {np.exp(t['logprob']):.3f}" for t in tops))
 
-print(f"Q4_0 and the adapter, on all {len(CAPITALS)} countries:")
+print("Q4_0 and the adapter, scoring the first city token:")
+groups = {"training": [c for c in CAPITALS if c not in HELD_OUT],
+          "held out": HELD_OUT}
 exact = weights(same, True)
 for label, w in (("no quantization", exact),
                  ("merged, then quantized", weights(q4_0, True)),
                  ("quantized, then added", weights(q4_0, False)),
                  ("quantized, no adapter", {**weights(q4_0, False), **{
                      k: q4_0(W[k]) for k in delta}})):
-    kl, right, p_city = 0.0, 0, 0.0
-    for country, city in CAPITALS.items():
-        ids = bpe.encode(f"The capital of {country} is", vocab, ranks)
-        first = bpe.encode(" " + city, vocab, ranks)[0]
-        p, ref = probs(w, ids), probs(exact, ids)
-        kl += float(np.sum(ref * np.log(ref / p))) / len(CAPITALS)
-        right += int(np.argmax(p) == first)
-        p_city += p[first] / len(CAPITALS)
-    print(f"  {label:23} divergence {kl:.4f}  right {right:2}  "
-          f"mean p {p_city:.3f}")
+    for group, countries in groups.items():
+        kl, hits, p_city = 0.0, 0, 0.0
+        for country in countries:
+            ids = bpe.encode(f"The capital of {country} is", vocab, ranks)
+            first = bpe.encode(" " + CAPITALS[country], vocab, ranks)[0]
+            p, ref = probs(w, ids), probs(exact, ids)
+            kl += float(np.sum(ref * np.log(ref / p)))
+            hits += int(np.argmax(p) == first)
+            p_city += p[first]
+        n = len(countries)
+        print(f"  {label:23} {group}  KL {kl/n:.4f}  "
+              f"hits {hits:2}/{n}  mean p {p_city/n:.3f}")

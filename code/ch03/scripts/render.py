@@ -1,4 +1,4 @@
-# render.py -- render a chat template with Transformers' Jinja settings
+# render.py -- the Jinja settings needed for our example templates
 #   python3 render.py CONFIG [TEMPLATE.jinja] [MESSAGES.json]
 import datetime, json, sys
 from jinja2.ext import loopcontrols

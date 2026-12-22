@@ -18,8 +18,9 @@ def continuation(model, tok, country):
 
 def held_out(model, tok):
     texts = {c: continuation(model, tok, c) for c in HELD_OUT}
-    right = [c for c in HELD_OUT if texts[c].startswith(" " + CAPITALS[c])]
-    return (f"{len(right)} of {len(HELD_OUT)} held out are right; "
+    right = [c for c in HELD_OUT
+             if texts[c].startswith(" " + CAPITALS[c] + ".")]
+    return (f"{len(right)} of {len(HELD_OUT)} held out begin with city and period; "
             f"France:{texts['France']!r}")
 
 torch.manual_seed(0)

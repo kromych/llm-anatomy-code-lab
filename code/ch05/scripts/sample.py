@@ -16,11 +16,16 @@ def penalize(z, recent, theta, presence=0.0, frequency=0.0):   # T1
 
 def top_k(z, k):                          # T2
     k = min(k, len(z))
-    return z if k <= 0 else np.where(z >= np.sort(z)[-k], z, -np.inf)
+    if k <= 0:
+        return z
+    kept = np.full_like(z, -np.inf)
+    ids = np.argsort(-z, kind="stable")[:k]
+    kept[ids] = z[ids]
+    return kept
 
 def top_p(z, P):                          # T3
     p = softmax(z)
-    order = np.argsort(-p)
+    order = np.argsort(-p, kind="stable")
     n = np.searchsorted(np.cumsum(p[order]), P) + 1
     kept = np.full_like(z, -np.inf)
     kept[order[:n]] = z[order[:n]]
@@ -31,7 +36,13 @@ def min_p(z, m):                          # T4
     return np.where(p >= m * p.max(), z, -np.inf)
 
 def temperature(z, T):                    # T5; T = 0 keeps the maximum
-    return z / T if T > 0 else np.where(z == z.max(), z, -np.inf)
+    if T < 0:
+        raise ValueError("negative temperature")
+    if T > 0:
+        return z / T
+    kept = np.full_like(z, -np.inf)
+    kept[z.argmax()] = 0.0
+    return kept
 
 def draw(z, rng, n=None):                 # T6
     p = softmax(z)

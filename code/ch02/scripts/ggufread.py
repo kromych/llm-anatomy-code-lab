@@ -1,5 +1,6 @@
 # ggufread.py -- print the metadata and tensor table of a GGUF file
-import io, struct, sys, urllib.request
+import io, struct, sys
+from stlib import read, exact
 
 SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i",
            6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
@@ -14,28 +15,28 @@ def open_src(src, head=1 << 24):
         src = f"https://huggingface.co/{repo}/resolve/main/{name}"
     if not src.startswith(("http://", "https://")):
         return open(src, "rb")
-    rng = {"Range": f"bytes=0-{head - 1}"}
-    req = urllib.request.Request(src, headers=rng)
-    with urllib.request.urlopen(req) as resp:
-        return io.BytesIO(resp.read())
+    return io.BytesIO(read(src, 0, head, prefix=True))
 
 def get(f, fmt):
-    return struct.unpack(fmt, f.read(struct.calcsize(fmt)))[0]
+    return struct.unpack(fmt, exact(f, struct.calcsize(fmt)))[0]
 
 def string(f):
-    return f.read(get(f, "<Q")).decode("utf-8")
+    return exact(f, get(f, "<Q")).decode("utf-8")
 
 def value(f, vtype):
     if vtype == STRING:
         return string(f)
     if vtype == ARRAY:
         etype, count = get(f, "<I"), get(f, "<Q")
+        if count > 1_000_000:
+            raise ValueError("array too large for this reader")
         return [value(f, etype) for _ in range(count)]
     return get(f, SCALARS[vtype])
 
 with open_src(sys.argv[1]) as f:
     magic, version = f.read(4), get(f, "<I")          # G1
-    assert magic == b"GGUF" and version == 3, (magic, version)
+    if magic != b"GGUF" or version != 3:
+        raise ValueError("expected little-endian GGUF version 3")
     n_tensors, n_kv = get(f, "<Q"), get(f, "<Q")
     meta = {}
     for _ in range(n_kv):                              # G2
@@ -44,6 +45,8 @@ with open_src(sys.argv[1]) as f:
     tensors = []
     for _ in range(n_tensors):                         # G3
         name, ndim = string(f), get(f, "<I")
+        if not 1 <= ndim <= 4:
+            raise ValueError("invalid dimension count")
         dims = [get(f, "<Q") for _ in range(ndim)]
         tensors.append((name, dims, get(f, "<I"), get(f, "<Q")))
     align = meta.get("general.alignment", 32)          # G4

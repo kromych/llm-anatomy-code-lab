@@ -1,3 +1,19 @@
+## python3 cached.py MODEL_DIR .  (S3-macOS, macOS 27.3.1, shared load)
+## NumPy 2.5.4, Python 3.14.11. HuggingFaceTB/SmolLM2-135M at
+## 93efa2f097d58c2a74874c7e644dbc9b0cee75a2. Prefill 5 positions,
+## sample 64 tokens, process just 63 tokens after prefill.
+## The separate next step predicts one more token after all 69 positions.
+same tokens: True
+no cache 3.05 s, cache 1.40 s, speed-up 2.2
+separate next step: 69 rows 60 ms, one row 22 ms, ratio 2.7
+same tokens: True
+no cache 2.90 s, cache 1.32 s, speed-up 2.2
+separate next step: 69 rows 59 ms, one row 21 ms, ratio 2.8
+same tokens: True
+no cache 3.51 s, cache 1.76 s, speed-up 2.0
+separate next step: 69 rows 119 ms, one row 23 ms, ratio 5.2
+
+## Historical measurements below include an unused cached step.
 ## python3 cached.py MODEL_DIR .   (three runs on S3-macOS, each alone on
 ## the machine; NumPy 2.5.4, Python 3.15.2; MODEL_DIR holds config.json and
 ## model.safetensors of HuggingFaceTB/SmolLM2-135M)

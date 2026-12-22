@@ -1,7 +1,8 @@
 # cached.py MODEL_DIR SCRIPTS -- forward.py with a KV cache, timed
 import sys, json, time
 import numpy as np
-sys.path.insert(0, sys.argv[2])
+if __name__ == "__main__" and len(sys.argv) > 2:
+    sys.path.insert(0, sys.argv[2])
 import forward as F
 
 def layer_cached(h, W, p, cfg, pos, cache):
@@ -38,33 +39,39 @@ def step(ids, start, W, cfg, cache):
     h = F.rmsnorm(h[-1], W["model.norm.weight"], cfg["rms_norm_eps"])
     return h @ W["model.embed_tokens.weight"].T
 
-d = sys.argv[1]
-cfg = json.load(open(d + "/config.json"))
-W = F.load(d + "/model.safetensors")
-prompt = [504, 3575, 282, 4649, 314]; N = 64
-t0 = time.time(); ids = list(prompt)
-for _ in range(N):
-    ids.append(int(np.argmax(F.logits(np.array(ids), W, cfg))))
-t_nocache = time.time() - t0
-t0 = time.time(); cache = {}; seq = list(prompt)
-z = step(np.array(seq), 0, W, cfg, cache)
-for _ in range(N):
-    seq.append(int(np.argmax(z)))
-    z = step(np.array(seq[-1:]), len(seq) - 1, W, cfg, cache)
-t_cache = time.time() - t0
-print("same tokens:", ids == seq)
-print(f"no cache {t_nocache:.2f} s, cache {t_cache:.2f} s, "
-      f"speed-up {t_nocache / t_cache:.1f}")
+def generate(prompt, n, W, cfg):
+    seq, cache = list(prompt), {}
+    for i in range(n):
+        start = len(seq) - 1 if i else 0
+        z = step(np.array(seq[start:]), start, W, cfg, cache)
+        seq.append(int(np.argmax(z)))
+    return seq
 
-def best(f, repeats=5):                  # the last step by itself
-    times = []
-    for _ in range(repeats):
-        t0 = time.time(); f(); times.append(time.time() - t0)
-    return min(times)
+if __name__ == "__main__":
+    d = sys.argv[1]
+    cfg = json.load(open(d + "/config.json"))
+    W = F.load(d + "/model.safetensors")
+    prompt = [504, 3575, 282, 4649, 314]; N = 64
+    t0 = time.perf_counter(); ids = list(prompt)
+    for _ in range(N):
+        ids.append(int(np.argmax(F.logits(np.array(ids), W, cfg))))
+    t_nocache = time.perf_counter() - t0
+    t0 = time.perf_counter()
+    seq = generate(prompt, N, W, cfg)
+    t_cache = time.perf_counter() - t0
+    print("same tokens:", ids == seq)
+    print(f"no cache {t_nocache:.2f} s, cache {t_cache:.2f} s, "
+          f"speed-up {t_nocache / t_cache:.1f}")
 
-c = {}; step(np.array(ids[:-1]), 0, W, cfg, c)
-t_all = best(lambda: F.logits(np.array(ids), W, cfg))
-t_one = best(lambda: step(np.array(ids[-1:]), len(ids) - 1, W, cfg,
-                          dict(c)))
-print(f"last step: {len(ids)} rows {1000 * t_all:.0f} ms, one row "
-      f"{1000 * t_one:.0f} ms, ratio {t_all / t_one:.1f}")
+    def best(f, repeats=5):                  # the last step by itself
+        times = []
+        for _ in range(repeats):
+            t0 = time.perf_counter(); f(); times.append(time.perf_counter() - t0)
+        return min(times)
+
+    c = {}; step(np.array(ids[:-1]), 0, W, cfg, c)
+    t_all = best(lambda: F.logits(np.array(ids), W, cfg))
+    t_one = best(lambda: step(np.array(ids[-1:]), len(ids) - 1, W, cfg,
+                              dict(c)))
+    print(f"separate next step: {len(ids)} rows {1000 * t_all:.0f} ms, one row "
+          f"{1000 * t_one:.0f} ms, ratio {t_all / t_one:.1f}")
